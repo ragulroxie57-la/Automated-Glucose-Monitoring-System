@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Glucose Monitor — Dashboard</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root{
+    --bg: #f4f7ff;
+    --card: #ffffff;
+    --muted: #6b7280;
+    --good: #16a34a;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+    --accent: #3b82f6;
+  }
+  *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+  body{
+    margin:0;
+    background: linear-gradient(180deg,#f0f5ff,#ffffff 60%);
+    display:flex;
+    min-height:100vh;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+  }
+  .app{
+    width:100%;
+    max-width:980px;
+    display:grid;
+    grid-template-columns: 380px 1fr;
+    gap:20px;
+  }
+  .card{
+    background:var(--card);
+    border-radius:14px;
+    padding:18px;
+    box-shadow: 0 8px 30px rgba(15,23,42,0.06);
+  }
+  header h1{ margin:0; font-size:18px; color:#0f172a }
+  .big-value{
+    font-size:46px;
+    font-weight:700;
+    margin:10px 0;
+    color:var(--accent)
+  }
+  .status {
+    font-size:14px;
+    font-weight:600;
+    color:var(--muted);
+  }
+  .controls { display:flex; gap:8px; margin-top:12px; align-items:center; }
+  .controls input[type="number"], .controls input[type="text"], .controls select {
+    padding:8px 10px;
+    border-radius:8px;
+    border:1px solid #e6eef9;
+    min-width:80px;
+  }
+  button { padding:8px 12px; background:var(--accent); color:#fff; border:none; border-radius:10px; cursor:pointer }
+  button.secondary { background:#eef2ff; color:var(--accent) }
+  button:disabled { opacity:0.6; cursor:not-allowed }
+
+  /* log list */
+  .log-list { margin-top:14px; max-height:340px; overflow:auto; padding-right:6px }
+  .log-item { display:flex; justify-content:space-between; gap:8px; padding:8px 6px; border-bottom:1px solid #f3f6ff; align-items:center }
+  .log-item .val { font-weight:600 }
+  .muted { color:var(--muted) }
+
+  /* chart container */
+  .chart-wrap { height:360px; display:flex; flex-direction:column }
+  .chart-canvas { flex:1; width:100% }
+
+  /* alert flash */
+  .flash {
+    position:fixed;
+    right:20px;
+    top:20px;
+    padding:10px 14px;
+    border-radius:10px;
+    color:white;
+    font-weight:600;
+    display:none;
+    z-index:9999;
+  }
+  .flash.show { display:block }
+  .flash.low { background:var(--bad) }
+  .flash.high { background:var(--warn) }
+  .flash.normal { background:var(--good) }
+
+  /* user menu */
+  .user-menu {
+    position:fixed;
+    top:12px;
+    right:12px;
+    background:white;
+    padding:8px 12px;
+    border-radius:10px;
+    box-shadow:0 4px 12px rgba(0,0,0,0.1);
+    display:flex;
+    gap:8px;
+    align-items:center;
+  }
+
+  /* responsive */
+  @media (max-width:920px){
+    .app { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="user-menu">
+    <span id="userLabel" class="muted"></span>
+    <button id="logoutBtn" class="secondary" onclick="logoutUser()">Logout</button>
+  </div>
+
+  <div class="app" aria-live="polite">
+    <div class="card" id="leftCard" aria-label="Controls and current reading">
+      <header>
+        <h1>Automated Glucose Monitor</h1>
+        <div class="muted">Simulates an IoT sensor → sends to backend & displays chart</div>
+      </header>
+
+      <div style="margin-top:14px;">
+        <div style="display:flex; gap:12px; align-items:center; justify-content:space-between;">
+          <div>
+            <div class="big-value" id="currentValue">-- mg/dL</div>
+            <div class="status" id="currentStatus">Waiting for readings...</div>
+          </div>
+        </div>
+
+        <div class="controls" aria-label="Sensor controls" style="margin-top:12px;">
+          <label class="muted">Interval (s)
+            <input id="intervalInput" type="number" min="1" max="60" value="5" />
+          </label>
+
+          <label class="muted">Low<th style="display:none"></th>
+            <input id="lowThreshold" type="number" min="20" max="200" value="70" />
+          </label>
+
+          <label class="muted">High
+            <input id="highThreshold" type="number" min="80" max="400" value="140" />
+          </label>
+        </div>
+
+        <div style="margin-top:12px; display:flex; gap:8px;">
+          <button id="startBtn">Start</button>
+          <button id="stopBtn" class="secondary">Stop</button>
+          <button id="refreshBtn" class="secondary">Refresh Chart</button>
+        </div>
+
+        <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+          <label><input id="alertsToggle" type="checkbox" checked /> Enable alerts</label>
+          <label><input id="notifyToggle" type="checkbox" checked /> Browser notifications</label>
+        </div>
+
+        <div class="log-list" id="logList" aria-label="Recent readings">
+          <!-- log items appended here -->
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h2 style="margin:0">Glucose Trend</h2>
+        <div class="muted">Timeseries of recent readings</div>
+      </div>
+
+      <div class="chart-wrap" style="margin-top:12px;">
+        <canvas id="glucoseChart" class="chart-canvas" aria-label="Glucose chart"></canvas>
+      </div>
+
+      <div style="margin-top:12px; display:flex; gap:8px; align-items:center;">
+        <div class="muted">Backend:</div>
+        <div id="backendStatus" class="muted">Unknown</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- alert flash & sound -->
+  <div id="alertFlash" class="flash normal" role="status" aria-live="assertive"></div>
+  <audio id="alertSound" src="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA="></audio>
+
+<script>
+/* ========= CONFIG ========== */
+const API_BASE = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? 'http://localhost:4000/api' : (window.__API_BASE__ || '/api');
+const MIN_READING = 30; // simulated min; can alter
+const MAX_READING = 220; // simulated max; can alter
+
+/* ========= DOM elements ========== */
+const currentValueEl = document.getElementById('currentValue');
+const currentStatusEl = document.getElementById('currentStatus');
+const logListEl = document.getElementById('logList');
+const backendStatusEl = document.getElementById('backendStatus');
+const userLabel = document.getElementById('userLabel');
+
+const intervalInput = document.getElementById('intervalInput');
+const lowThresholdInput = document.getElementById('lowThreshold');
+const highThresholdInput = document.getElementById('highThreshold');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const alertsToggle = document.getElementById('alertsToggle');
+const notifyToggle = document.getElementById('notifyToggle');
+
+const alertFlash = document.getElementById('alertFlash');
+const alertSound = document.getElementById('alertSound');
+
+/* ========= State ========== */
+let sensorTimer = null;
+let chart = null;
+let cachedReadings = []; // array of { value, date }
+let isRunning = false;
+
+/* ========= Utils ========== */
+function simulateSensorReading() {
+  // Simple random walk / smoother values: use previous if exists
+  const prev = cachedReadings.length ? cachedReadings[cachedReadings.length - 1].value : (100 + Math.random()*10);
+  // random change between -8 and +8
+  const delta = (Math.random() * 16) - 8;
+  let val = Math.round(prev + delta);
+  if (val < MIN_READING) val = MIN_READING + Math.round(Math.random() * 6);
+  if (val > MAX_READING) val = MAX_READING - Math.round(Math.random() * 6);
+  return val;
+}
+
+function formatTime(d) {
+  const dt = new Date(d);
+  return dt.toLocaleTimeString();
+}
+
+/* ========= Alerts ========== */
+function showAlert(message, level='normal') {
+  if (!alertsToggle.checked) return;
+  alertFlash.textContent = message;
+  alertFlash.className = `flash ${level} show`;
+  // small fade out
+  setTimeout(()=> alertFlash.classList.remove('show'), 3500);
+  // play sound
+  if (alertSound) {
+    alertSound.currentTime = 0;
+    try { alertSound.play(); } catch(e) {}
+  }
+}
+
+function sendBrowserNotification(title, body) {
+  if (!notifyToggle.checked) return;
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body });
+  } else if (Notification.permission !== 'denied') {
+    Notification.requestPermission().then(p => {
+      if (p === 'granted') new Notification(title, { body });
+    });
+  }
+}
+
+/* ========= Backend interaction ========== */
+async function postReadingToBackend(reading) {
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    const token = localStorage.getItem('g_token');
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    const res = await fetch(`${API_BASE}/readings`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(reading)
+    });
+    if (!res.ok) {
+      console.warn('Failed to post reading', await res.text());
+    }
+  } catch(err){
+    console.warn('Backend POST error', err);
+  }
+}
+
+async function fetchReadingsFromBackend(limit=100) {
+  try {
+    const res = await fetch(`${API_BASE}/readings?limit=${limit}`);
+    if (!res.ok) {
+      backendStatusEl.textContent = 'Offline';
+      return [];
+    }
+    const data = await res.json();
+    backendStatusEl.textContent = 'Online';
+    return data;
+  } catch(err){
+    backendStatusEl.textContent = 'Offline';
+    return [];
+  }
+}
+
+/* ========= Chart setup (Chart.js) ========== */
+const ctx = document.getElementById('glucoseChart').getContext('2d');
+
+function createChart(dataPoints) {
+  const labels = dataPoints.map(d => formatTime(d.date));
+  const values = dataPoints.map(d => d.value);
+  if (chart) {
+    chart.destroy();
+  }
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Glucose (mg/dL)',
+        data: values,
+        fill: true,
+        tension: 0.25,
+        pointRadius: 3,
+        borderWidth: 2,
+        borderColor: '#2563eb',
+        backgroundColor: 'rgba(37,99,235,0.08)'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: {
+          suggestedMin: 30,
+          suggestedMax: 220,
+          title: { display: true, text: 'mg/dL' }
+        },
+        x: {
+          ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }
+        }
+      },
+      plugins: {
+        legend: { display: false }
+      }
+    }
+  });
+}
+
+/* ========= UI helpers ========== */
+function addLogEntry(reading) {
+  const el = document.createElement('div');
+  el.className = 'log-item';
+  const left = document.createElement('div');
+  left.innerHTML = `<div class="val">${reading.value} mg/dL</div><div class="muted">${reading.meal ? reading.meal + ' · ' : ''}${formatTime(reading.date)}</div>`;
+  const right = document.createElement('div');
+  // status
+  const low = parseFloat(lowThresholdInput.value);
+  const high = parseFloat(highThresholdInput.value);
+  let cls = '';
+  if (reading.value < low) cls = 'low';
+  else if (reading.value > high) cls = 'high';
+  else cls = 'normal';
+  right.innerHTML = `<div class="${cls}">${cls.toUpperCase()}</div>`;
+  el.appendChild(left);
+  el.appendChild(right);
+  logListEl.prepend(el);
+  // keep log length reasonable
+  if (logListEl.children.length > 200) logListEl.removeChild(logListEl.lastChild);
+}
+
+/* ========= Main reading cycle ========== */
+async function processNewReading(value) {
+  const r = { value, date: new Date().toISOString() };
+  // update UI
+  currentValueEl.textContent = `${value} mg/dL`;
+
+  const low = parseFloat(lowThresholdInput.value);
+  const high = parseFloat(highThresholdInput.value);
+  let status = 'Normal';
+  let level = 'normal';
+  if (value < low) { status = 'Low'; level = 'low'; }
+  else if (value > high) { status = 'High'; level = 'high'; }
+
+  currentStatusEl.textContent = `${status} · ${formatTime(r.date)}`;
+  // color coding
+  if (level === 'low') { currentValueEl.style.color = getComputedStyle(document.documentElement).getPropertyValue('--bad') || '#ef4444'; }
+  else if (level === 'high') { currentValueEl.style.color = getComputedStyle(document.documentElement).getPropertyValue('--warn') || '#f59e0b'; }
+  else { currentValueEl.style.color = getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#2563eb'; }
+
+  // push locally
+  cachedReadings.push({ value, date: r.date });
+  if (cachedReadings.length > 500) cachedReadings.shift();
+
+  // append log entry
+  addLogEntry({ value, date: r.date });
+
+  // Chart update (recreate for simplicity)
+  const lastN = cachedReadings.slice(-60); // last 60 points
+  createChart(lastN);
+
+  // backend post (fire-and-forget)
+  postReadingToBackend(r);
+
+  // Alerts
+  if (alertsToggle.checked) {
+    if (level === 'low') {
+      showAlert(`Low glucose: ${value} mg/dL`, 'low');
+      sendBrowserNotification('Low glucose', `${value} mg/dL — take action`);
+    } else if (level === 'high') {
+      showAlert(`High glucose: ${value} mg/dL`, 'high');
+      sendBrowserNotification('High glucose', `${value} mg/dL — consider checking`);
+    }
+  }
+}
+
+/* ========= Sensor control functions ========== */
+function startSensor() {
+  if (isRunning) return;
+  const interval = Math.max(1, parseInt(intervalInput.value, 10) || 5) * 1000;
+  isRunning = true;
+  // immediately generate a reading and then schedule
+  const v = simulateSensorReading();
+  processNewReading(v);
+  sensorTimer = setInterval(() => {
+    const val = simulateSensorReading();
+    processNewReading(val);
+  }, interval);
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+}
+
+function stopSensor() {
+  if (!isRunning) return;
+  clearInterval(sensorTimer);
+  sensorTimer = null;
+  isRunning = false;
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+}
+
+function logoutUser() {
+  localStorage.removeItem('g_token');
+  window.location.href = '/';
+}
+
+/* ========= Initialization ========== */
+async function init() {
+  // Check auth
+  const token = localStorage.getItem('g_token');
+  if (!token) {
+    window.location.href = '/';
+    return;
+  }
+
+  // Get user info
+  try {
+    const res = await fetch(`${API_BASE}/me`, {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!res.ok) {
+      localStorage.removeItem('g_token');
+      window.location.href = '/';
+      return;
+    }
+    const data = await res.json();
+    userLabel.textContent = `Signed in as ${data.username}`;
+  } catch(err) {
+    localStorage.removeItem('g_token');
+    window.location.href = '/';
+    return;
+  }
+
+  // ask for notifications permission if toggled
+  if ('Notification' in window && notifyToggle.checked && Notification.permission === 'default') {
+    Notification.requestPermission().catch(()=>{});
+  }
+
+  // load initial data from backend if available
+  const backendData = await fetchReadingsFromBackend(200);
+  if (backendData && backendData.length) {
+    // normalize shapes (value,date)
+    cachedReadings = backendData.map(d => ({ value: d.value, date: d.date }));
+    createChart(cachedReadings.slice(-60));
+    cachedReadings.forEach(r => addLogEntry({ value: r.value, date: r.date }));
+  } else {
+    // seed with a few simulated points
+    for (let i = 0; i < 8; i++) {
+      const v = 90 + Math.round((Math.random() - 0.5) * 14);
+      const date = new Date(Date.now() - (8-i) * 60000).toISOString();
+      cachedReadings.push({ value: v, date });
+      addLogEntry({ value: v, date });
+    }
+    createChart(cachedReadings);
+  }
+
+  // show backend health
+  try {
+    const res = await fetch(API_BASE.replace('/api','') + '/api/health');
+    if (res.ok) {
+      const info = await res.json();
+      backendStatusEl.textContent = info.status + ' (' + info.db + ')';
+    }
+  } catch(err){
+    backendStatusEl.textContent = 'Offline';
+  }
+
+  // wire controls
+  startBtn.addEventListener('click', startSensor);
+  stopBtn.addEventListener('click', stopSensor);
+  refreshBtn.addEventListener('click', async ()=> {
+    const data = await fetchReadingsFromBackend(200);
+    if (data.length) {
+      cachedReadings = data.map(d => ({ value: d.value, date: d.date }));
+      createChart(cachedReadings.slice(-60));
+      logListEl.innerHTML = '';
+      cachedReadings.slice().reverse().forEach(r => addLogEntry({ value: r.value, date: r.date }));
+    }
+  });
+
+  // start automatically
+  startSensor();
+}
+
+init();
+</script>
+</body>
+</html>

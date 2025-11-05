@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Glucose Monitor — Login</title>
+<style>
+  :root {
+    --bg: #f4f7ff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --accent: #3b82f6;
+    --accent-light: #60a5fa;
+    --good: #10b981;
+    --error: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+    line-height: 1.5;
+    padding: 20px;
+  }
+  .container {
+    width: 100%;
+    max-width: 420px;
+    position: relative;
+  }
+  .card {
+    background: white;
+    padding: 2rem;
+    border-radius: 20px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(to right, var(--accent), var(--accent-light));
+  }
+  .blob {
+    position: absolute;
+    background: radial-gradient(circle at center, rgba(96,165,250,0.1) 0%, rgba(59,130,246,0.05) 50%, transparent 70%);
+    border-radius: 50%;
+    z-index: 0;
+    animation: pulse 8s ease-in-out infinite;
+  }
+  .blob-1 {
+    width: 300px;
+    height: 300px;
+    top: -100px;
+    left: -100px;
+    animation-delay: -2s;
+  }
+  .blob-2 {
+    width: 360px;
+    height: 360px;
+    bottom: -160px;
+    right: -160px;
+    animation-delay: -4s;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+  }
+  h1 {
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+    background: linear-gradient(to right, var(--accent), var(--accent-light));
+    -webkit-background-clip: text;
+    color: transparent;
+    position: relative;
+    z-index: 1;
+  }
+  .subtitle {
+    color: var(--muted);
+    margin-bottom: 1.5rem;
+    font-size: 0.95rem;
+    position: relative;
+    z-index: 1;
+  }
+  .input-group {
+    position: relative;
+    margin-bottom: 1rem;
+    z-index: 1;
+  }
+  input {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    font-size: 1rem;
+    transition: all 0.2s;
+    background: white;
+  }
+  input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+  }
+  label {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 1rem;
+    color: var(--muted);
+    transition: all 0.2s;
+    pointer-events: none;
+    font-size: 0.95rem;
+  }
+  input:focus + label,
+  input:not(:placeholder-shown) + label {
+    top: 0;
+    left: 0.8rem;
+    transform: translateY(-50%) scale(0.85);
+    padding: 0 0.4rem;
+    background: white;
+  }
+  .btn {
+    width: 100%;
+    padding: 0.75rem;
+    border: none;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 600;
+    color: white;
+    background: linear-gradient(to right, var(--accent), var(--accent-light));
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    z-index: 1;
+  }
+  .btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59,130,246,0.2);
+  }
+  .btn:active {
+    transform: translateY(0);
+  }
+  .btn.secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 2px solid var(--border);
+  }
+
+  .flash {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    padding: 1rem 1.5rem;
+    border-radius: 12px;
+    color: white;
+    font-weight: 500;
+    transform: translateX(120%);
+    animation: slide-in 0.3s ease forwards;
+  }
+  @keyframes slide-in {
+    to { transform: translateX(0); }
+  }
+  .flash.error { background: var(--error); }
+  .flash.success { background: var(--good); }
+  .divider {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: 1rem 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+    position: relative;
+    z-index: 1;
+  }
+  .divider::before,
+  .divider::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px solid var(--border);
+  }
+  .divider span {
+    margin: 0 0.5rem;
+  }
+  .fade-out {
+    animation: fade-out 0.3s ease forwards;
+  }
+  @keyframes fade-out {
+    to { opacity: 0; }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+
+      <h1>Glucose Monitor</h1>
+      <p class="subtitle">Sign in to access your glucose monitoring dashboard</p>
+
+      <form id="authForm" onsubmit="return false;">
+        <div class="input-group">
+          <input type="text" id="usernameInput" placeholder=" " required />
+          <label for="usernameInput">Username</label>
+        </div>
+
+        <div class="input-group">
+          <input type="password" id="passwordInput" placeholder=" " required />
+          <label for="passwordInput">Password</label>
+        </div>
+
+        <button type="submit" class="btn" id="loginBtn">Sign In</button>
+        <div class="divider"><span>or</span></div>
+        <button type="button" class="btn secondary" id="registerBtn">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+<script>
+const API_BASE = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') 
+  ? 'http://localhost:4000/api' 
+  : (window.__API_BASE__ || '/api');
+
+const authForm = document.getElementById('authForm');
+const usernameInput = document.getElementById('usernameInput');
+const passwordInput = document.getElementById('passwordInput');
+const loginBtn = document.getElementById('loginBtn');
+const registerBtn = document.getElementById('registerBtn');
+
+function showFlash(message, type = 'error') {
+  // Remove existing flash
+  const existing = document.querySelector('.flash');
+  if (existing) existing.remove();
+
+  const flash = document.createElement('div');
+  flash.className = `flash ${type}`;
+  flash.textContent = message;
+  document.body.appendChild(flash);
+
+  setTimeout(() => {
+    flash.classList.add('fade-out');
+    setTimeout(() => flash.remove(), 300);
+  }, 3000);
+}
+
+async function handleAuth(isRegister = false) {
+  const username = usernameInput.value.trim();
+  const password = passwordInput.value;
+
+  if (!username || !password) {
+    showFlash('Please fill in all fields');
+    return;
+  }
+
+  const endpoint = isRegister ? 'register' : 'login';
+  try {
+    const res = await fetch(`${API_BASE}/${endpoint}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      showFlash(data.message || `${isRegister ? 'Registration' : 'Login'} failed`);
+      return;
+    }
+
+    if (isRegister) {
+      showFlash('Account created successfully! You can now login.', 'success');
+      return;
+    }
+
+    // Login success - store token and redirect
+    localStorage.setItem('g_token', data.token);
+    window.location.href = '/monitor.html';
+
+  } catch (err) {
+    showFlash(`${isRegister ? 'Registration' : 'Login'} failed: ${err.message}`);
+  }
+}
+
+// Wire up form submission
+loginBtn.addEventListener('click', () => handleAuth(false));
+registerBtn.addEventListener('click', () => handleAuth(true));
+authForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  handleAuth(false);
+});
+
+// Check if already logged in
+const token = localStorage.getItem('g_token');
+if (token) {
+  fetch(`${API_BASE}/me`, {
+    headers: { 'Authorization': 'Bearer ' + token }
+  })
+  .then(res => {
+    if (res.ok) window.location.href = '/monitor.html';
+    else localStorage.removeItem('g_token');
+  })
+  .catch(() => localStorage.removeItem('g_token'));
+}
+
+// Auto-focus username field
+usernameInput.focus();
+</script>
+</body>
+</html>
